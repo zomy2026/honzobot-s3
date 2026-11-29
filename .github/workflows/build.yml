@@ -1,0 +1,76 @@
+name: ESP32-S3 固件云端编译
+
+# 春哥项目：Honzobot S3 巡线小车主机固件
+# 触发：手动点 Run workflow，或 push 到 main/master 自动编译
+# 产物：在 Actions 运行页最下方 Artifacts 下载 honzobot-s3-firmware
+# 本地环境坑（core_dir 写死 D:/tools + newlib Kconfig）在本 workflow 中自动适配
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - '**.md'
+      - '.workbuddy/**'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取源码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 安装 PlatformIO 与锁定平台版本
+        run: |
+          python -m pip install --upgrade pip
+          pip install "platformio==6.1.18"
+          pio pkg install -g -p "espressif32@7.0.1"
+
+      - name: 适配云端环境（core_dir + newlib）
+        run: |
+          # 本机 core_dir 写死 D:/tools/.platformio，Linux 上换成工程内目录
+          sed -i 's|^core_dir = .*|core_dir = .pio-core|' platformio.ini
+          grep -n 'core_dir' platformio.ini
+          # bootloader 是独立 subproject，不继承 sdkconfig.defaults 的 choice，
+          # 必须改 framework 的 Kconfig 默认值（否则 picolibc 下 bootloader 编不过）
+          K=$(find "$HOME/.platformio/packages" -path "*/framework-espidf/components/esp_libc/Kconfig" 2>/dev/null | head -1)
+          if [ -z "$K" ]; then
+            echo "framework 尚未下载，先触发一次包解析..."
+            pio pkg install -g -p "espressif32@7.0.1" || true
+            K=$(find "$HOME/.platformio/packages" -path "*/framework-espidf/components/esp_libc/Kconfig" 2>/dev/null | head -1)
+          fi
+          if [ -n "$K" ]; then
+            echo "补丁 Kconfig: $K"
+            sed -i 's/[[:space:]]*default LIBC_PICOLIBC/        default LIBC_NEWLIB/' "$K"
+            grep -n 'default LIBC' "$K" | head -3
+          else
+            echo "WARN: 未找到 esp_libc/Kconfig，依赖 sdkconfig.defaults 生效"
+          fi
+
+      - name: 编译固件
+        run: |
+          pio run -e esp32s3
+          pio run -e bridge
+
+      - name: 校验产物
+        run: |
+          echo "=== 固件大小 ==="
+          ls -l .pio/build/esp32s3/firmware.bin .pio/build/bridge/firmware.bin
+          echo "=== 版本号特征串 ==="
+          grep -aoE "0\.[0-9]+\.[0-9]+" .pio/build/esp32s3/firmware.bin | sort -u | head -5
+
+      - name: 上传固件产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: honzobot-s3-firmware
+          path: |
+            .pio/build/esp32s3/firmware.bin
+            .pio/build/esp32s3/bootloader.bin
+            .pio/build/esp32s3/partition_table/partition-table.bin
+            .pio/build/bridge/firmware.bin
+          if-no-files-found: error

@@ -1,0 +1,69 @@
+# 主机固件默认配置（ESP-IDF 6.0 / ESP32-S3FH4R2）
+CONFIG_IDF_TARGET="esp32s3"
+
+# ★ libc 必须选 newlib，不能用 picolibc（2026-11-11 实测）
+#   本机 toolchain-xtensa-esp-elf 15.2.0 的默认 sysroot 指向 xtensa-esp-elf（newlib），
+#   编译时不会有 --specs=picolibc.specs；而 IDF 6.0.1 默认 CONFIG_LIBC_PICOLIBC=y
+#   且同时打开 CONFIG_LIBC_PICOLIBC_NEWLIB_COMPATIBILITY=y，
+#   esp_libc/platform_include/stdio.h 会再定义一遍 cookie_io_functions_t / fopencookie，
+#   与 newlib 的 stdio.h 直接冲突（15 个文件全挂在这一个头上）。
+#   选 newlib 后头文件来源统一，冲突消失。
+# CONFIG_LIBC_PICOLIBC is not set
+CONFIG_LIBC_NEWLIB=y
+
+# Flash：D55 定案 —— U1 = ESP32-S3FH4R2（封装内 4MB flash + 2MB Quad PSRAM）
+#   2026-11-11 实测：esptool flash-id 只报 4MB（Man 0x40 XMC / Dev 0x4016），
+#   片外 U15 W25Q128 从未响应 ⇒ 外挂 flash 在 FH4R2 上是无效设计，D55 已删。
+#   ★ 不存在 FH8R2：乐鑫带"封装内 flash + PSRAM"的只有 FN8(8MB,无PSRAM) 与 FH4R2。
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# PSRAM：FH4R2 封装内 2MB Quad（★ 不能选 Octal，Octal 会吃掉 GPIO33~37）
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+
+# BLE：NimBLE，客户要求 MTU ≥500
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=y
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=n
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
+CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=512
+CONFIG_BT_NIMBLE_SVC_GAP_DEVICE_NAME="Honzobot-S3"
+
+# 控制台：走原生 USB-Serial-JTAG（GPIO19/20，板上没引 UART0）
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+CONFIG_FREERTOS_HZ=1000
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+
+# 板子没有 BOOT 键（D51 P2 项）：靠 USB-JTAG 软进下载
+CONFIG_ESPTOOLPY_MONITOR_BAUD=115200
+
+# ═════════ ESP-SR 离线语音识别（★ 本板不适用，仅留档说明） ═════════
+# 2026-11-11 实测钉死，证据链见 设计文档/主机/主机_语音识别可行性复核_v1.0_*.md：
+#   · esp-sr CHANGELOG：v1.5.0 `Remove all MultiNet4 models`
+#   · 2.1.5 的 esp_mn_handle_from_name() 注册表只剩 mn5q8 / mn6 / mn7
+#   · 官方 benchmark PSRAM：mn5q8=2310KB / mn6=4100KB / mn7=2920KB
+#   · 本板 RH2 封装内只有 2MB Quad PSRAM
+# ⇒ 唯一装得下的 mn4q8(1009KB) 已被删除，片上离线命令词在本板**无解**。
+#
+# 所以 VOICE_ENGINE_SEL 默认 = 3（外挂 UART 语音模块），下面这些选项不再设置 ——
+# 写了也只会被当成未知符号静默忽略，留着反而误导后来人。
+# 真要用 ESP-SR 只有两条路：① 钉 esp-sr v1.4.2 老库（2023 停更）
+#                          ② 换 Octal 8MB PSRAM（吃 GPIO33~37，必须改板）
+
+# ── 开机速度（2026-11-12）：PWR_HOLD 必须尽早锁存 ──
+# CONFIG_SPIRAM_MEMTEST is not set
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+CONFIG_BOOTLOADER_LOG_LEVEL=2
+
+# PPCP 已移除(2026-11-24)：15~30ms 首选参数致 Windows 链路 reason=520，回退 proj8 成功版不广播首选参数
+# ── ESP-SR 官方语音引擎（2026-11-22，照 xiaozhi-esp32 定案）──
+# 唤醒 = 官方 WakeNet9「你好小智」(289KB，现 model 分区 384K 装得下，分区表不动)
+# 命令理解 = 云端 ASR（小智架构，后续接 AI 对话）；自研 MFCC+DTW 退役（规则 130）
+CONFIG_SR_WN_WN9_NIHAOXIAOZHI_TTS=y

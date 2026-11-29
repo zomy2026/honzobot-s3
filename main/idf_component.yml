@@ -1,0 +1,8 @@
+## 组件依赖（PlatformIO/IDF 组件管理器自动拉取）
+## 2026-11-22 定案（春哥拍板）：
+##   - 放弃语音唤醒（esp-sr/WakeNet 整套移除，省 flash 省内存）
+##   - 离线命令保留板上自研 KWS（voice_kws/kws_dsp）
+##   - 麦克风/音频链路换官方参考代码：esp_codec_dev 组件接管 ES8311
+##     版本照 xiaozhi-esp32（MIT，33k 星）钉 ~1.6.2，ES8311 单芯片收音同款电路
+dependencies:
+  espressif/esp_codec_dev: "~1.6.2"

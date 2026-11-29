@@ -1,0 +1,15 @@
+# 备份与临时文件（不上传云端 CI）
+_backup_ota_*/
+_tmp_*
+*.old
+*.disabled
+
+# 本地编译产物
+.pio/
+.pio-core/
+build/
+sdkconfig
+sdkconfig.esp32s3
+
+# 审核报告（文档，不入固件仓库）
+审核报告_*.md

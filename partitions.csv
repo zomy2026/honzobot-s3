@@ -1,0 +1,34 @@
+# Partition table —— 4MB（U1 = ESP32-S3FH4R2，封装内 4MB flash）
+#
+# 定案依据（2026-11-11 实测，见 设计文档/主板/D55_按实物定案FH4R2_2026-11-11.md）：
+#   · 实物板 U1 = ESP32-S3FH4R2：封装内 4MB XMC flash + 2MB Quad PSRAM
+#   · esptool flash-id 只报 4MB（Man 0x40 / Dev 0x4016），片外 U15 W25Q128 从未响应
+#   · 乐鑫型号表：带"封装内 flash + PSRAM"的只有 FN8（8MB flash，无 PSRAM）
+#     和 FH4R2（4MB flash + 2MB PSRAM）⇒ **不存在 FH8R2**
+#   · 因此 U15（W25Q128）属无效设计，D55 已删。
+#     🔴 R88~R95 与 flash 无关，是 J7~J10 四口的 220R 串阻 + 10k 上拉，一个都不能动。
+#
+# 🔴 2026-11-25 v0.27.0 重排：改对称双 OTA 分区（面板升级的物理前提）
+#   根因：v0.26.0 引入 esp_https_ota→mbedtls/TLS 全栈后固件涨到 1927KB，
+#         旧表 ota_0 只有 1024K，装不下 ⇒ 面板点了升级也必失败（写分区越界）。
+#   算法：4MB=0x400000；app 分区起始/大小必须 0x10000 对齐（IDF 硬约束，
+#         否则报 "Offset not aligned to 0x10000"）。从 0x10000 起排：
+#         ota_0 0x10000  size 0x1F0000(1984K) → end 0x200000
+#         ota_1 0x200000 size 0x1F0000(1984K) → end 0x3F0000
+#         model 0x3F0000 size 0xE000(56K)     → end 0x3FE000（data 分区只需 4K 对齐）
+#         otadata 0x3FE000 size 0x2000(8K)    → end 0x400000 正好用满
+#         1984K > 1927K 固件，两个槽都装得下 ⇒ A/B 交替可真正工作。
+#   代价：model 从 384K 缩到 56K，KWS_STORE_MAX_BYTES 同步降到 48K
+#         （KWS 模板实测仅 37K，48K 仍够）；无 factory 槽。
+#   ⚠️ 改表后必须整片重烧：bootloader + partitions + ota_0 固件 + ota_data_initial。
+#      首次 otadata 指向 ota_0；之后 ota_0↔ota_1 交替（esp_https_ota 自动选另一槽）。
+#
+# Name,     Type, SubType,  Offset,    Size,      Flags
+nvs,        data, nvs,      0x9000,    0x6000,
+phy_init,   data, phy,      0xf000,    0x1000,
+ota_0,      app,  ota_0,    0x10000,   0x1F0000,
+ota_1,      app,  ota_1,    0x200000,  0x1F0000,
+# model 分区名不能改：voice_kws.c:208 用 esp_partition_find_first(..., "model") 找它
+model,      data, spiffs,   0x3F0000,  0xE000,
+# otadata：OTA 数据分区（2 扇区），esp_ota_begin 依赖它，缺了报 not found otadata
+otadata,    data, ota,      0x3FE000,  0x2000,
