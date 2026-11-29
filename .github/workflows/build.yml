@@ -78,22 +78,27 @@ jobs:
           if-no-files-found: error
 
       # ★ 本机取件通道：artifact 下载需 API token（本机没有），
-      #   固件自动推到 firmware 分支后，本机 git pull 即可拿到全部 bin，
-      #   不依赖网页登录、不依赖 token、不依赖 artifact 过期时间。
-      - name: 发布固件到 firmware 分支（本机 git pull 取件）
+      #   Release assets 公开免 token 直链下载，本机一条 curl 即可取件。
+      #   用 GitHub Actions 自带 GITHUB_TOKEN + gh（原生支持，权限明确）。
+      - name: 发布固件到 Release（本机免 token 取件）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER=$(grep -aoE '0\.[0-9]+\.[0-9]+' .pio/build/esp32s3/firmware.bin | sort -u | head -1)
           echo "固件版本: $VER"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan firmware
-          git rm -rf --cached . >/dev/null 2>&1 || true
-          mkdir -p release
-          cp .pio/build/esp32s3/firmware.bin "release/honzobot-s3-${VER}-app.bin"
-          cp .pio/build/esp32s3/bootloader.bin "release/honzobot-s3-${VER}-bootloader.bin"
-          cp .pio/build/esp32s3/partition_table/partition-table.bin "release/honzobot-s3-${VER}-partition-table.bin"
-          cp .pio/build/bridge/firmware.bin "release/honzobot-s3-bridge.bin"
-          printf '云端编译固件\n版本: %s\n提交: %s\n时间: %s\n' "$VER" "$GITHUB_SHA" "$(date -u '+%F %T UTC')" > release/README.md
-          git add -f release/
-          git commit -m "ci: firmware $VER from $GITHUB_SHA"
-          git push -f origin firmware
+          TAG="v${VER}"
+          cp .pio/build/esp32s3/firmware.bin "honzobot-s3-${VER}-app.bin"
+          cp .pio/build/esp32s3/bootloader.bin "honzobot-s3-${VER}-bootloader.bin"
+          cp .pio/build/esp32s3/partition_table/partition-table.bin "honzobot-s3-${VER}-partition-table.bin"
+          cp .pio/build/bridge/firmware.bin "honzobot-s3-bridge.bin"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，更新 assets"
+            gh release upload "$TAG" honzobot-s3-*.bin --clobber
+          else
+            echo "创建 Release $TAG"
+            gh release create "$TAG" honzobot-s3-*.bin \
+              --title "honzobot-s3 $VER" \
+              --notes "云端自动编译产物（提交 $GITHUB_SHA）"
+          fi
+          echo "=== 取件直链 ==="
+          gh release view "$TAG" --json assets -q '.assets[].url'
