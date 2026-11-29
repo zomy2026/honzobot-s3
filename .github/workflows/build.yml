@@ -4,6 +4,7 @@ name: ESP32-S3 固件云端编译
 # 触发：手动点 Run workflow，或 push 到 main/master 自动编译
 # 产物：在 Actions 运行页最下方 Artifacts 下载 honzobot-s3-firmware
 # 本地环境坑（core_dir 写死 D:/tools + newlib Kconfig）在本 workflow 中自动适配
+# 2026-11-29: 重跑验证 Actions 写权限（firmware 分支自动推送）
 
 on:
   workflow_dispatch:
