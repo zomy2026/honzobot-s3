@@ -16,8 +16,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write   # 允许把编译产物推回 firmware 分支
     steps:
       - name: 拉取源码
         uses: actions/checkout@v4
@@ -77,28 +75,5 @@ jobs:
             .pio/build/bridge/firmware.bin
           if-no-files-found: error
 
-      # ★ 本机取件通道：artifact 下载需 API token（本机没有），
-      #   Release assets 公开免 token 直链下载，本机一条 curl 即可取件。
-      #   用 GitHub Actions 自带 GITHUB_TOKEN + gh（原生支持，权限明确）。
-      - name: 发布固件到 Release（本机免 token 取件）
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VER=$(grep -aoE '0\.[0-9]+\.[0-9]+' .pio/build/esp32s3/firmware.bin | sort -u | head -1)
-          echo "固件版本: $VER"
-          TAG="v${VER}"
-          cp .pio/build/esp32s3/firmware.bin "honzobot-s3-${VER}-app.bin"
-          cp .pio/build/esp32s3/bootloader.bin "honzobot-s3-${VER}-bootloader.bin"
-          cp .pio/build/esp32s3/partition_table/partition-table.bin "honzobot-s3-${VER}-partition-table.bin"
-          cp .pio/build/bridge/firmware.bin "honzobot-s3-bridge.bin"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG 已存在，更新 assets"
-            gh release upload "$TAG" honzobot-s3-*.bin --clobber
-          else
-            echo "创建 Release $TAG"
-            gh release create "$TAG" honzobot-s3-*.bin \
-              --title "honzobot-s3 $VER" \
-              --notes "云端自动编译产物（提交 $GITHUB_SHA）"
-          fi
-          echo "=== 取件直链 ==="
-          gh release view "$TAG" --json assets -q '.assets[].url'
+      # 取件方式：本 workflow 产物在 Actions 运行页 Artifacts 下载（honzobot-s3-firmware）。
+      # 本机免 token 取件改用 SSH firmware 分支：本地推送脚本 tools/push_firmware.sh。
