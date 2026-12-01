@@ -2353,8 +2353,10 @@ void ui_voice_test_open(void)
     vt_draw_grid();
     /* ★ v0.3.4 原来放在 136，正压在大词框(82~134)与网格清带(146 起)之间的 12px 缝里，
      *   16px 字被吃掉下半截。挪到网格下方 280（网格底 266 < 280 < 按键条 298）。 */
-    fb_text(6, 280, "长按左键=开始训练", UI_GRAY);
-    page_hint("长按左键训练 · 中键返回");
+    /* ★ v0.3.46 触摸入口：春哥用触摸屏，原「长按左键」提示误导（点了没反应）。
+     *   现在点上方大框(y84~132)=开始训练，物理 K1 长按仍保留。 */
+    fb_text(6, 280, "点上方=开始训练", UI_GRAY);
+    page_hint("点上方开始训练 · 右上返回");
     fb_flush_rows(0, UI_ROWS);
 }
 
@@ -2421,7 +2423,8 @@ static int vt_draw_train(void)
         snprintf(buf, sizeof(buf), "已存 %d/%d", done, acts * KWS_TMPL_PER_ACT);
         fb_text(150, 216, buf, UI_C_TL);
     }
-    fb_text(6, 240, "K3=取消", UI_GRAY);        /* ★ v0.14.3 训练中 K3 短按取消 */
+    /* ★ v0.3.46 触摸也能取消（春哥全程用触摸屏）：点大框=取消训练。 */
+    fb_text(6, 240, "点上方=取消", UI_GRAY);
     fb_flush_rows(2, 13);
     return 1;
 }

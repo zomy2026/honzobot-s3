@@ -1500,6 +1500,35 @@ static void ui_task(void *arg)
                 }
                 continue;
             }
+            /* ★ v0.3.46 语音测试页触摸入口（原缺失，触摸点了完全没反应）：
+             *   春哥全程用触摸屏，不用物理键。原代码这页只有 KEY1 长按能开训，
+             *   触摸分发里根本没有 UI_PAGE_VOICE_TEST 分支 ⇒ 点屏幕任何处都无效。
+             *   现补：返回胶囊=退出；点大框(y84~132)=开始训练；训练中再点=取消。
+             *   只认 TOUCH_EVT_DOWN（铁律：不用 TAP，避免 MOVE 抖动误触发）。 */
+            if (s_ui_page == UI_PAGE_VOICE_TEST) {
+                if (tm.evt != TOUCH_EVT_DOWN) {
+                    continue;
+                }
+                if (tm.y >= 20 && tm.y <= 44 && tm.x >= 178) {
+                    leave_voice_train();
+                    s_voice_from_ai = false;
+                    s_voice_seen_train = false;
+                    back_to_home();
+                    ESP_LOGI(TAG, "@@VT 触摸返回主界面");
+                    continue;
+                }
+                if (tm.y >= 84 && tm.y <= 132) {   /* 大框「请说命令词」区域 */
+                    if (voice_kws_training()) {
+                        leave_voice_train();
+                        ESP_LOGW(TAG, "@@VT 触摸=取消训练");
+                    } else {
+                        const esp_err_t e = voice_kws_train(-1);
+                        ESP_LOGW(TAG, "@@VT 触摸=开始训练 => %s", esp_err_to_name(e));
+                    }
+                    continue;
+                }
+                continue;
+            }
             if (s_ui_page == UI_PAGE_INFO) {
                 /* ★ v0.3.15/v0.3.18 信息页：点右上胶囊返回来源页（设置或自检） */
                 if (tm.evt == TOUCH_EVT_DOWN && tm.y >= 20 && tm.y <= 44 && tm.x >= 178) {
