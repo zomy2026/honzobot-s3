@@ -498,6 +498,11 @@ void ui_ai_tick(void)
                 snprintf(s_ai_word, sizeof(s_ai_word), "%s", w);
                 s_ai_state = AI_ST_RESULT;
                 s_ai_hold  = AI_HOLD_TICKS;
+                /* ★ v0.3.44 回音闭环：识别命中立刻播这个词（春哥「说一句回一句」）。
+                 *   voice_say_clip 内部 amp_on/off + 600ms 回采静默，播报声不会
+                 *   被自己回采成新命令；idx 与 g_voice_clips 下标同源，直接传。 */
+                voice_say_clip(idx);
+                ESP_LOGW(TAG, "@@AI 命中回读 [%d] %s", idx, w);
             }
         }
     }
@@ -575,7 +580,9 @@ int ui_ai_input(uint8_t evt, uint16_t x, uint16_t y)
         ai_draw_state_line();
         ui_fb_flush(9, 10);
         ui_fb_flush(12, 16);
-        bsp_audio_beep(1800, 50);
+        /* ★ v0.3.44：原 50ms 一声滴太轻、春哥反馈「按下没提示音」。
+         *   改 180ms 双拍（1200Hz+1800Hz），一按就明确知道已进入识别态。 */
+        bsp_audio_chime(AUDIO_CHIME_OK);
         ESP_LOGI(TAG, "@@AI 按住说话 base=%d", s_ai_base);
         return UI_AI_ACT_NONE;
     }
@@ -589,10 +596,17 @@ int ui_ai_input(uint8_t evt, uint16_t x, uint16_t y)
                      (w != NULL && w[0] != '\0') ? w : "未识别");
             s_ai_state = AI_ST_RESULT;
             s_ai_hold  = AI_HOLD_TICKS;
+            /* ★ v0.3.44 松手命中也回读；与 tick 里命中去重（s_ai_state 已改 RESULT，
+             *   tick 那条只认 LISTEN，不会二次播报）。 */
+            voice_say_clip(idx);
+            ESP_LOGW(TAG, "@@AI 松手回读 [%d] %s", idx, s_ai_word);
         } else if (s_ai_state == AI_ST_LISTEN) {
             snprintf(s_ai_word, sizeof(s_ai_word), "未识别");
             s_ai_state = AI_ST_RESULT;
             s_ai_hold  = AI_HOLD_TICKS;
+            /* ★ v0.3.44 没听懂给反馈音，不再「什么都没有」 */
+            bsp_audio_chime(AUDIO_CHIME_NACK);
+            ESP_LOGW(TAG, "@@AI 未识别（NACK 提示）");
         }
         ai_draw_btn();
         ai_draw_state_line();
