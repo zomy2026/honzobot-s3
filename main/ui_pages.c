@@ -456,7 +456,12 @@ static void ai_refresh_state(void)
     }
     s_ai_tmpl_done = tm;
     s_ai_tmpl_all  = voice_kws_action_count() * KWS_TMPL_PER_ACT;
-    s_ai_state = (tm == 0) ? AI_ST_NOTRAIN : AI_ST_IDLE;
+    /* ★ v0.3.45 修：原 (tm==0) 判「未训练」是逻辑洞——
+     *   春哥训了一半存了 2/33 个模板，tm=2≠0 ⇒ 判成「已就绪」⇒ 按钮显示「说话」
+     *   ⇒ 训练入口彻底消失 ⇒ 说命令词必然「未识别」⇒ 死循环，怎么点都进不了训练。
+     *   改为「没训满就一直可训练」：tm < 应需总数 ⇒ 按钮=开始训练（点它跳语音测试页引导）。
+     *   只有 33/33 全训完才切回「说话」识别态。 */
+    s_ai_state = (tm < s_ai_tmpl_all) ? AI_ST_NOTRAIN : AI_ST_IDLE;
 }
 
 void ui_ai_open(void)
