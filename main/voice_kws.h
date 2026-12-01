@@ -83,6 +83,10 @@ esp_err_t voice_kws_train(int act_idx);
 /** @brief 是否正在训练 */
 bool voice_kws_training(void);
 
+/** @brief 训练是否已排队但任务还没调度（排队窗口 s_training 仍为 false）
+ *         触摸去重要用：否则排队窗口内连点第二下会重复排队/误判取消。 */
+bool voice_kws_train_pending(void);
+
 /** @brief 清空全部模板（内存 + flash），清完需要重新训练 */
 esp_err_t voice_kws_clear(void);
 

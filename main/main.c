@@ -1509,7 +1509,9 @@ static void ui_task(void *arg)
                 if (tm.evt != TOUCH_EVT_DOWN) {
                     continue;
                 }
-                if (tm.y >= 20 && tm.y <= 44 && tm.x >= 178) {
+                /* ★ v0.3.47 返回区收紧到 x≥205（原 x≥178 太宽，春哥点 y=34 x=201 误触返回），
+                 *   且必须 y≤44。避免"想开训却点了返回"把排队中的训练取消。 */
+                if (tm.y >= 20 && tm.y <= 44 && tm.x >= 205) {
                     leave_voice_train();
                     s_voice_from_ai = false;
                     s_voice_seen_train = false;
@@ -1517,8 +1519,11 @@ static void ui_task(void *arg)
                     ESP_LOGI(TAG, "@@VT 触摸返回主界面");
                     continue;
                 }
-                if (tm.y >= 84 && tm.y <= 132) {   /* 大框「请说命令词」区域 */
-                    if (voice_kws_training()) {
+                /* ★ v0.3.47 开训触发区放大到整个屏幕上部 y20~150（原只有大框 y84~132，
+                 *   春哥理解成"屏幕最上方"点到 y19/y34 都没命中）。除右上角返回胶囊外，
+                 *   屏幕上半部随便点都开训；训练中再点=取消。y>150 网格保持无效。 */
+                if (tm.y >= 16 && tm.y <= 150) {
+                    if (voice_kws_training() || voice_kws_train_pending()) {
                         leave_voice_train();
                         ESP_LOGW(TAG, "@@VT 触摸=取消训练");
                     } else {

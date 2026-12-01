@@ -1120,6 +1120,11 @@ bool voice_kws_training(void)
     return s_training;
 }
 
+bool voice_kws_train_pending(void)
+{
+    return s_train_req != KWS_TRAIN_NONE;
+}
+
 esp_err_t voice_kws_clear(void)
 {
     if (s_tmpl_buf == NULL) {
