@@ -1532,6 +1532,17 @@ static void ui_task(void *arg)
                     }
                     continue;
                 }
+                /* ★ v0.3.48 一键试听按钮（y268~298，原死区）：点一下后台依次播
+                 *   11 个词（约20s），验证播报噪音。异步任务，不阻塞 UI。训练时不响应。 */
+                if (tm.y >= 268 && tm.y <= 300) {
+                    if (!voice_kws_training() && !voice_kws_train_pending()) {
+                        voice_say_all_async();
+                        ESP_LOGW(TAG, "@@VT 触摸=一键试听11词");
+                    } else {
+                        ESP_LOGW(TAG, "@@VT 试听忽略：训练中");
+                    }
+                    continue;
+                }
                 continue;
             }
             if (s_ui_page == UI_PAGE_INFO) {

@@ -528,6 +528,43 @@ void voice_say_clip(int ci)
  *        播完统一走 amp_off 的清 RX + 600ms 回采静默，训练采集在
  *        KWS_TRAIN_GAP_MS(600ms) 之后才开始，回声不会污染模板。
  */
+/* ★ v0.3.48 一键试听：后台任务依次播完 11 词，播完自删。
+ *   为什么必须独立任务：11 词各约 1.5s + 400ms 间隔 ≈ 20s，同步调用会
+ *   把 ui_task 卡死 20s（v0.3.37 阻塞 240ms 就卡死的教训）。触摸只发信号。 */
+static volatile bool s_say_all_busy = false;
+
+static void say_all_task(void *arg)
+{
+    (void)arg;
+    ESP_LOGW(TAG, "@@SAYALL 开始：依次播 %d 个词", VOICE_CLIP_COUNT);
+    for (int i = 0; i < VOICE_CLIP_COUNT; i++) {
+        voice_say_clip(i);
+        vTaskDelay(pdMS_TO_TICKS(300));
+    }
+    s_say_all_busy = false;
+    ESP_LOGW(TAG, "@@SAYALL 完成");
+    vTaskDelete(NULL);
+}
+
+void voice_say_all_async(void)
+{
+    /* 连点保护：正在播就忽略，不叠播、不重启 */
+    if (s_say_all_busy) {
+        ESP_LOGW(TAG, "@@SAYALL 忽略：正在播");
+        return;
+    }
+    s_say_all_busy = true;
+    if (xTaskCreatePinnedToCore(say_all_task, "sayall", 4096, NULL, 3, NULL, 1) != pdPASS) {
+        s_say_all_busy = false;
+        ESP_LOGE(TAG, "@@SAYALL 任务创建失败");
+    }
+}
+
+bool voice_say_all_busy(void)
+{
+    return s_say_all_busy;
+}
+
 void voice_say_prompt(int ci)
 {
     if (ci < 0 || ci >= VOICE_CLIP_COUNT) {

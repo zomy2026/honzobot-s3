@@ -2256,6 +2256,17 @@ static bool     s_vt_loud;                       /* 上一 tick 的响亮状态�
 static int      s_tp_act = -1, s_tp_slot = -1, s_tp_phase = -1;   /* 训练画面上次渲染的状态 */
 static bool     s_vt_was_training;               /* 上一 tick 是否在训练（用于训练结束整页重画） */
 
+/* ★ v0.3.48 一键试听按钮：画在网格下方 y268~298，点一下播 11 词。
+ *   播报中显示"播放中…"防连点误以为没反应。 */
+static void vt_draw_sayall_btn(void)
+{
+    const bool busy = voice_say_all_busy();
+    fb_box(6, 268, 228, 30, UI_C_BG);          /* 先清旧框 */
+    fb_tile(6, 268, 228, 30, busy ? UI_C_RD : UI_C_GR,
+            busy ? "播放中" : "点下方 听11词",
+            UI_C_BG, false);
+}
+
 static void vt_draw_big(void)
 {
     fb_box(26, 82, 188, 52, UI_C_BG);            /* 先清掉旧框线残影 */
@@ -2353,10 +2364,10 @@ void ui_voice_test_open(void)
     vt_draw_grid();
     /* ★ v0.3.4 原来放在 136，正压在大词框(82~134)与网格清带(146 起)之间的 12px 缝里，
      *   16px 字被吃掉下半截。挪到网格下方 280（网格底 266 < 280 < 按键条 298）。 */
-    /* ★ v0.3.46 触摸入口：春哥用触摸屏，原「长按左键」提示误导（点了没反应）。
-     *   现在点上方大框(y84~132)=开始训练，物理 K1 长按仍保留。 */
-    fb_text(6, 280, "点上方=开始训练", UI_GRAY);
-    page_hint("点上方开始训练 · 右上返回");
+    /* ★ v0.3.48 一键试听按钮（y268~298）：点一下后台依次播 11 词，验证播报噪音。
+     *   与上方"开始训练"区彻底分开，春哥不用进三层菜单/不用物理键。 */
+    vt_draw_sayall_btn();
+    page_hint("点上方训练 · 点下方听11词 · 右上返回");
     fb_flush_rows(0, UI_ROWS);
 }
 
@@ -2451,6 +2462,17 @@ void ui_voice_test_tick(void)
         s_vt_was_training = false;
         ui_voice_test_open();
         return;
+    }
+
+    /* ★ v0.3.48 一键试听按钮状态：busy 变化时重画（播放中→播放完自动还原） */
+    {
+        static bool s_last_sayall_busy = false;
+        const bool now_busy = voice_say_all_busy();
+        if (now_busy != s_last_sayall_busy) {
+            s_last_sayall_busy = now_busy;
+            vt_draw_sayall_btn();
+            fb_flush_rows(13, UI_ROWS);   /* y268~298 = row 13~14 */
+        }
     }
 
     /* ① 电平（每 tick 必刷，150ms 一格足够跟手） */

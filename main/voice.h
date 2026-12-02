@@ -154,6 +154,17 @@ cmd_act_t voice_post_act(cmd_act_t act, const char *text);
 void voice_say_clip(int ci);
 
 /**
+ * @brief 后台依次播完全部 11 个词（★ v0.3.48 一键试听，验证播报噪音）
+ * @note  内部起一次性 FreeRTOS 任务播报，立即返回、不阻塞 UI/触摸任务。
+ *        复用 voice_say_clip() 唯一入口（AMPEN 时序 + 清 RX + 回采静默）。
+ *        重复调用会忽略（正在播时不重启），避免连点叠播。
+ */
+void voice_say_all_async(void);
+
+/** @return 是否正在一键连播（供 UI 显示状态） */
+bool voice_say_all_busy(void);
+
+/**
  * @brief 训练引导播报「请说 + 命令词」（★ v0.3.42）
  * @param ci 命令词下标 0..VOICE_CLIP_COUNT-1
  * @note  共享一条「请说」前缀 + 现有词片段，只多占约 50KB。
